@@ -1,50 +1,53 @@
 import time
 import os
 import statistics
-import math
+import shutil
 
-def setup_black_hole(limit=45):
-    # Create a dense gravitational well
+def setup_retro_well(limit=40):
+    if os.path.exists("well"):
+        shutil.rmtree("well")
     os.makedirs("well", exist_ok=True)
-    for i in range(limit):
-        # Each link points to the next, creating a 'crushing' path
-        try:
-            os.symlink(f"link_{i+1}", f"well/link_{i}")
-        except FileExistsError:
-            pass
-    # The 'Singularity' - the last link points to itself
-    try:
-        os.symlink(f"link_{limit-1}", f"well/link_{limit-1}")
-    except FileExistsError:
-        pass
+    
+    # 1. Create the 'Truth' at the end first (Retro-causality)
+    with open(f"well/link_{limit}", "w") as f:
+        f.write("Truth")
+    
+    # 2. Build the path BACKWARDS to the origin
+    for i in range(limit-1, -1, -1):
+        target = f"link_{i+1}"
+        link_path = f"well/link_{i}"
+        os.symlink(target, link_path)
 
 def probe_horizon():
-    setup_black_hole()
-    print(f"{'Depth (n)':<10} | {'Latency (ns)':<15} | {'Delta (Cost of Depth)'}")
+    setup_retro_well()
+    print(f"{'Depth (n)':<10} | {'Latency (ns)':<15} | {'Delta'}")
     print("-" * 50)
-    
+
     prev_latency = 0
-    for n in range(1, 41): # Approaching the 40-link limit
-        path = "well/" + "link_0"
-        # We simulate depth by forcing the kernel to resolve n steps
-        # In this structure, link_0 -> link_1 -> ... -> link_n
-        
+    # Now we test the resolution of link_0 at increasing perceived depths
+    for n in range(0, 41):
         latencies = []
+        # We test the n-th link in the pre-built chain
+        path = f"well/link_{n}"
+        
         for _ in range(500):
             start = time.perf_counter_ns()
             try:
-                os.stat(f"well/link_{n}") # Testing the depth n
-                end = time.perf_counter_ns()
-                latencies.append(end - start)
+                if os.path.exists(path):
+                    end = time.perf_counter_ns()
+                    latencies.append(end - start)
+                else:
+                    break
             except OSError:
                 break
-        
+
         if not latencies:
-            print(f"{n:<10} | {'EVENT HORIZON':<15} | Crossing into ELOOP...")
+            print(f"{n:<10} | {'EVENT HORIZON':<15} | ELOOP/Limit Triggered")
             break
-            
+
         avg = statistics.mean(latencies)
-        diff = avg - prev_latency if prev_latency > 0 else 0
+        # Delta is the cost of adding one more hop of 'Distance'
+        diff = avg - prev_latency if n > 0 else avg
         print(f"{n:<10} | {avg:<15.2f} | {diff:.2f}")
         prev_latency = avg
 
